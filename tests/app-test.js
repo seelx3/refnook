@@ -515,6 +515,21 @@ async function runAll() {
     key('Enter'); selectAll(); page.execCommand('delete'); key('Escape');
     expect((await save()).items.length === 4, '削除');
   });
+  await test('新規の直後は未保存の印がなく、ノートや画像を追加すると付く', async (expect) => {
+    const marked = (on, when) => expect(dirty() === on && page.title.startsWith('●') === on, `${when}: ${page.getElementById('file').textContent} / ${page.title}`);
+    await reset();
+    page.querySelector('[data-cmd=create]').click();
+    await wait(300); await idle();
+    expect(page.getElementById('file').textContent.endsWith('無題.pur'), '新規になっていない');
+    marked(false, '新規の直後');
+    key('n'); typeIn('x'); key('Escape');
+    marked(true, 'ノートの追加後');
+    key('z', { ctrlKey: true });
+    marked(false, '元に戻した後');
+    await drop([['a.png', await picture(40, 20)]], 400, 300);
+    marked(true, '画像の追加後');
+    key('z', { ctrlKey: true });
+  });
   await test('新規のボードに画像とノートを置いて保存(比較用に書き出す)', async (expect) => {
     page.querySelector('[data-cmd=create]').click();
     await wait(300); await idle();

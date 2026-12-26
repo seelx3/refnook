@@ -769,8 +769,8 @@
     clearPictures();
     doc = next; fileName = file.name; fileHandle = handle || null; fileModified = file.lastModified;
     undoStack = []; redoStack = []; selection = new Set(); entered = new Set();
+    savedItems = doc.items; // setItems() が未保存の印も描くので、先に決める
     setItems(doc.items);
-    savedItems = items;
     fit(scene.box);
     const linked = [...doc.images.values()].filter((i) => !i.data).length;
     const notes = [...doc.warnings];
@@ -931,8 +931,8 @@
     doc = Pur.create(); fileName = `${t('Untitled')}.pur`; fileHandle = null;
     undoStack = []; redoStack = []; selection = new Set(); entered = new Set(); editing = cropping = null;
     view = { x: innerWidth / 2, y: innerHeight / 2, scale: 1 };
+    savedItems = doc.items; // setItems() が未保存の印も描くので、先に決める
     setItems(doc.items);
-    savedItems = items;
     $('message').hidden = true;
   }
 
