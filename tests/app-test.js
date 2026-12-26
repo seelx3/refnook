@@ -543,6 +543,108 @@ async function runAll() {
     await fetch('/out/_edited.pur', { method: 'POST', body: written });
   });
 
+  const menu = page.getElementById('menu'), right = { button: 2 };
+  const shown = () => [...menu.querySelectorAll('button')].filter((b) => b.offsetParent !== null).map((b) => b.dataset.cmd || b.id);
+  const choose = (cmd) => menu.querySelector(`[data-cmd=${cmd}]`).click();
+  const press = (k) => page.activeElement.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  await test('右クリック: 指したものを選んでメニューを出し、操作できる', async (expect) => {
+    await reset();
+    click(...at(-100, 0), right);
+    expect(same(shown(), ['crop', 'gray', 'flipX', 'flipY', 'front', 'back', 'paste', 'duplicate', 'lock', 'remove']), `画像: ${shown()}`);
+    expect(page.getElementById('count').textContent === '1個を選択', '選択されていない');
+    choose('gray');
+    expect(menu.hidden, '実行しても閉じない');
+    expect((await save()).items[0].flags & 2, 'グレーにならない');
+    click(...at(-100, 0), right);
+    expect(menu.querySelector('[data-cmd=gray]').getAttribute('aria-checked') === 'true', 'チェックが付かない');
+    choose('lock');
+    click(...at(-100, 0), right);
+    expect(page.getElementById('menuLock').textContent === 'ロック解除' && menu.querySelector('[data-cmd=remove]').disabled, 'ロック中の表示');
+    choose('lock');
+    click(...at(100, 0), right);
+    choose('remove');
+    const d = await save();
+    expect(!d.items.some((i) => i.id === 1) && d.items.length === 3, '指したものだけが消えていない');
+  });
+  await test('右クリック: 複数の選択を保ち、整列の項目が開く', async (expect) => {
+    await reset();
+    click(...at(-100, 0)); click(...at(100, 0), { shiftKey: true });
+    click(...at(100, 0), right);
+    expect(page.getElementById('count').textContent === '2個を選択', '選択が変わった');
+    expect(shown().includes('group') && shown().includes('menuAlign') && !shown().includes('alignTop'), `${shown()}`);
+    page.getElementById('menuAlign').dispatchEvent(new win.PointerEvent('pointerover', { bubbles: true }));
+    expect(shown().includes('alignTop') && menu.querySelector('[data-cmd=spreadX]').disabled, '整列が開かない');
+    choose('alignTop');
+    const d = await save();
+    expect(near([T(d, 0)[7] - 16], [T(d, 1)[7] - 45]), `${T(d, 0)[7]} ${T(d, 1)[7]}`);
+  });
+  await test('右クリック: 何もない所ではボードのメニュー。ノートはその位置に入る', async (expect) => {
+    await reset();
+    click(...at(-100, 0));
+    click(...at(0, 60), right);
+    expect(page.getElementById('tools').hidden, '選択が残った');
+    expect(same(shown(), ['paste', 'addImages', 'addNote', 'undo', 'redo', 'selectAll', 'fit', 'create', 'open', 'save', 'saveAs']), `${shown()}`);
+    pointer('pointermove', 5, 200);
+    choose('addNote'); typeIn('x'); key('Escape');
+    const note = noteOf(await save()), box = win.Note.layout(note), s = note.transform[0];
+    expect(Math.hypot(note.transform[6], note.transform[7] - 60) <= Math.hypot(box.width, box.height) * s, `${note.transform}`);
+  });
+  await test('右ドラッグは表示の移動のまま。メニューは外を押すと閉じ、画面からはみ出さない', async (expect) => {
+    await reset();
+    dragTo(...at(0, 60), ...at(30, 60), right);
+    expect(menu.hidden, '右ドラッグでメニューが出た');
+    click(win.innerWidth - 2, win.innerHeight - 2, right);
+    const r = menu.getBoundingClientRect();
+    expect(!menu.hidden && r.right <= win.innerWidth && r.bottom <= win.innerHeight && r.top >= 0, `${r.right} ${r.bottom}`);
+    click(20, 200);
+    expect(menu.hidden, '外を押しても閉じない');
+    expect(!dirty(), '変更扱いになった');
+  });
+  await test('右クリックから貼り付け: 画像と文章が、その位置に入る。読めなければ知らせる', async (expect) => {
+    const message = () => page.getElementById('message').textContent;
+    const clipboard = (read) => Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: read && { read } });
+    const item = (type, data) => ({ types: ['text/html', type], getType: async (name) => new win.Blob([name === type ? data : '<b>'], { type: name }) });
+    const paste = async (x, y) => { click(...at(x, y), right); pointer('pointermove', 5, 200); choose('paste'); await wait(50); await idle(); };
+    try {
+      await reset();
+      const image = await picture(40, 20);
+      clipboard(async () => [item('image/png', image)]);
+      await paste(0, 60);
+      let d = await save();
+      expect(d.items.length === 5 && near(T(d, d.items[4].id).slice(6, 8), [0, 60], 1e-3), `画像: ${d.items.length} ${d.items[4] && d.items[4].transform}`);
+      await reset();
+      clipboard(async () => [item('text/plain', '貼った文章')]);
+      await paste(100, 0); // 画像の上でも使える
+      d = await save();
+      expect(same(lines(noteOf(d)), ['貼った文章']) && editor.hidden, 'ノートにならない');
+      await reset();
+      clipboard(async () => []); await paste(0, 60);
+      expect(message().includes('貼り付けられる画像や文章がありません'), message());
+      clipboard(async () => { throw new win.DOMException('x', 'NotAllowedError'); }); await paste(0, 60);
+      expect(message().includes('クリップボードを読めませんでした'), message());
+      clipboard(undefined); await paste(0, 60);
+      expect(message().includes('このブラウザでは'), message());
+      expect(!dirty(), '変更扱いになった');
+    } finally { delete win.navigator.clipboard; }
+  });
+  await test('メニューのキーボード操作', async (expect) => {
+    await reset();
+    click(...at(-100, 0)); click(...at(100, 0), { shiftKey: true });
+    key('F10', { shiftKey: true });
+    expect(!menu.hidden && page.activeElement.dataset.cmd === 'gray', `${page.activeElement.outerHTML}`);
+    press('ArrowUp');
+    expect(page.activeElement.dataset.cmd === 'remove', '上で末尾へ');
+    while (page.activeElement.id !== 'menuAlign') press('ArrowUp');
+    press('ArrowRight');
+    expect(page.activeElement.dataset.cmd === 'alignLeft', '右で開かない');
+    press('Escape');
+    expect(page.activeElement.id === 'menuAlign' && !menu.hidden, 'Escで1段戻らない');
+    press('Escape');
+    expect(menu.hidden && page.activeElement === canvas && !page.getElementById('tools').hidden, 'Escで閉じて選択が残る');
+    key('ContextMenu'); press('h');
+    expect(menu.hidden && dirty(), 'ショートカットが効かない');
+  });
+
   await test('表示言語: 訳の漏れがなく、切り替えても編集中の内容が残る', async (expect) => {
     const { JA } = win.I18n, source = async (path) => (await fetch(path)).text();
     const holes = (text) => (text.match(/\{\d\}/g) || []).sort().join();

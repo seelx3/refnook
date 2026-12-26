@@ -60,6 +60,17 @@ button.primary:hover { background: #74b3ff; }
 #empty .note { margin: 24px 0 0; color: var(--dim); font-size: 13px; }
 body.dropping #canvas { box-shadow: inset 0 0 0 3px var(--accent); }
 
+/* 右クリックのメニュー。位置はapp.jsが決める */
+.menu { position: fixed; z-index: 2; min-width: 200px; max-height: calc(100% - 16px); overflow-y: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #0006; outline: none; user-select: none; }
+.menu button { display: flex; align-items: center; width: 100%; padding: 4px 10px 4px 26px; text-align: left; }
+.menu button[aria-expanded=true] { background: #474747; }
+.menu button[aria-checked=true]::before { content: "✓"; width: 16px; margin-left: -16px; }
+.menu button[aria-haspopup]::after { content: "›"; margin-left: auto; padding-left: 24px; }
+.menu kbd { margin-left: auto; padding-left: 24px; font: inherit; font-size: 12px; color: var(--dim); }
+.menu button:disabled kbd { color: inherit; }
+.menu .line { display: block; height: 1px; margin: 4px 0; background: var(--line); }
+#menu > div:not([hidden]) ~ div:not([hidden]) { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+
 #message { position: fixed; right: 16px; top: 56px; z-index: 2; max-width: min(440px, calc(100% - 32px)); display: flex; gap: 12px; align-items: start; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 10px 10px 16px; }
 #message button { flex: none; }
 #message p { margin: 4px 0; white-space: pre-line; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }

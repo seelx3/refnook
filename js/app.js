@@ -569,8 +569,10 @@
 
   let spaceDown = false;
   const touches = new Map();
+  let rightPress = null;       // 右ボタンを押した位置。動かさずに離したらメニューを出す(動かせば表示の移動)
 
   canvas.addEventListener('pointerdown', (e) => {
+    rightPress = e.button === 2 ? [e.clientX, e.clientY] : null;
     if (!doc || busy) return;
     if (editing) finishEdit();
     canvas.focus();
@@ -588,6 +590,14 @@
     refresh();
   });
 
+  /** 指したアイテムから、選ぶべきもののidを決める。関係のないグループからは出る。 */
+  function pick(found) {
+    const trail = new Set(ancestry(found).map((n) => n.item.id));
+    if ([...entered].some((id) => !trail.has(id))) entered = new Set([...entered].filter((id) => trail.has(id)));
+    // ロック中のグループの中でも、グループごと選ぶ
+    return resolve(found).item.id;
+  }
+
   function begin(e, x, y) {
     if (e.button !== 0 || spaceDown) return { kind: 'pan', view };
     if (cropping) return { kind: 'crop', part: cropPart(x, y), rect: cropping.rect };
@@ -596,10 +606,7 @@
     const add = e.shiftKey || e.ctrlKey || e.metaKey;
     const found = hit(x, y);
     if (found) {
-      const trail = new Set(ancestry(found).map((n) => n.item.id));
-      if ([...entered].some((id) => !trail.has(id))) entered = new Set([...entered].filter((id) => trail.has(id)));
-      // ロック中のグループの中でも、グループごと選ぶ
-      const id = resolve(found).item.id;
+      const id = pick(found);
       if (add) { if (!selection.delete(id)) selection.add(id); return { kind: 'none' }; }
       const keep = selection.has(id);
       if (!keep) selection = new Set([id]);
@@ -698,9 +705,22 @@
     if (before && before !== items) setItems(before);
     refresh();
   }
-  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointerup', (e) => {
+    const still = e.button === 2 && rightPress && !(drag && drag.moved)
+      && Math.hypot(e.clientX - rightPress[0], e.clientY - rightPress[1]) < 3;
+    rightPress = null;
+    endDrag(e);
+    if (still) menuFor(e.clientX, e.clientY);
+  });
   canvas.addEventListener('pointercancel', (e) => { touches.delete(e.pointerId); cancelDrag(); });
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    // マウスはpointerupで扱う(OSによっては、押した時点でこのイベントが来る)。ここで受けるのは長押しだけ
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+    if (touches.size > 1 || (drag && (drag.moved || drag.kind === 'pinch'))) return;
+    if (!cropping) cancelDrag();
+    menuFor(e.clientX, e.clientY);
+  });
 
   canvas.addEventListener('dblclick', (e) => {
     if (!doc || cropping) return;
@@ -998,19 +1018,43 @@
   addEventListener('paste', async (e) => {
     if (editing || busy || drag || document.querySelector('dialog[open]')) return;
     e.preventDefault();
-    const files = [...e.clipboardData.files], text = e.clipboardData.getData('text/plain');
+    addPasted([...e.clipboardData.files], e.clipboardData.getData('text/plain'), pasteAt());
+  });
+
+  async function addPasted(files, text, at) {
     settle();
-    if (files.length) { addImages(files, pasteAt()); return; }
+    if (files.length) { addImages(files, at); return; }
     if (!text.trim()) return;
-    const at = pasteAt();
     await working(t('Preparing…'), t('Could not get ready.'), () => Pur.init());
     addNote(text, at);
     finishEdit();
-  });
+  }
+
+  /** メニューからの貼り付け。ブラウザが使用許可を求めることがある。コピーしたファイルは、この方法では読めない。 */
+  async function paste() {
+    const at = menuAt || pasteAt(), files = [];
+    let text = '';
+    if (!navigator.clipboard || !navigator.clipboard.read) { say(t('This browser cannot paste from the menu. Press Ctrl+V instead.')); return; }
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((name) => name.startsWith('image/'));
+        if (type) files.push(new File([await item.getType(type)], `image.${type.slice(6).replace(/\W.*/, '')}`, { type }));
+        else if (item.types.includes('text/plain')) text += await (await item.getType('text/plain')).text();
+      }
+    } catch (e) {
+      say(t('The clipboard could not be read. Allow clipboard access for this page in the browser, or press Ctrl+V instead.'));
+      return;
+    }
+    if (editing || busy || drag || document.querySelector('dialog[open]')) return; // 許可を待つ間に別の操作が始まった
+    if (!files.length && !text.trim()) { say(t('There is no image or text to paste. If you copied image files, press Ctrl+V instead.')); return; }
+    await addPasted(files, text, at);
+  }
+
+  let imagesAt = null; // メニューから選んだときは、右クリックした位置に置く
   $('images').addEventListener('change', () => {
     const files = [...$('images').files];
     $('images').value = '';
-    if (files.length) addImages(files, [innerWidth / 2, innerHeight / 2]);
+    if (files.length) addImages(files, imagesAt || [innerWidth / 2, innerHeight / 2]);
   });
 
   // ---------------------------------------------------------------- 切り抜き
@@ -1421,16 +1465,129 @@
     alignTop: () => align(1, 0), alignMiddle: () => align(1, 0.5), alignBottom: () => align(1, 1),
     spreadX: () => spread(0), spreadY: () => spread(1),
     sameHeight: () => sameSize(1), sameWidth: () => sameSize(0), pack: packSelection,
-    addImages: () => $('images').click(),
-    addNote: async () => { if (!doc) await working(t('Preparing…'), t('Could not get ready.'), () => Pur.init()); addNote('', pasteAt()); },
+    paste,
+    addImages: () => { imagesAt = menuAt; $('images').click(); },
+    addNote: async () => {
+      const at = menuAt;
+      if (!doc) await working(t('Preparing…'), t('Could not get ready.'), () => Pur.init());
+      addNote('', at || pasteAt());
+    },
     selectAll: () => { selection = new Set(scene.roots.filter((n) => n.box).map((n) => n.item.id)); refresh(); },
     clear: () => { if (drag) cancelDrag(); else { selection = new Set(); entered = new Set(); refresh(); } },
   };
-  const needsDoc = (name) => !['open', 'help', 'create', 'addImages', 'addNote'].includes(name);
+  const needsDoc = (name) => !['open', 'help', 'create', 'paste', 'addImages', 'addNote'].includes(name);
   const run = (name) => { if (!busy && (doc || !needsDoc(name)) && (!drag || name === 'clear')) { settle(); commands[name](); } };
 
   for (const button of document.querySelectorAll('[data-cmd]')) {
     button.addEventListener('click', () => { run(button.dataset.cmd); if (doc && !editing && !document.querySelector('dialog[open]')) canvas.focus(); });
+  }
+
+  // ---------------------------------------------------------------- 右クリックのメニュー
+  //
+  // 項目は index.html にある。押せるかどうかは refresh() が下のツールバーと一緒に決める。
+
+  const menu = $('menu'), sub = $('menuSub');
+  let menuAt = null;           // メニューから操作を実行している間だけ、メニューを出した位置が入る
+  let menuPoint = null;
+
+  /** 画面上の点を右クリックしたときの動作。指したものを選んでからメニューを出す。 */
+  function menuFor(x, y) {
+    if (busy || cropping || drag) return;
+    if (doc) {
+      const found = hit(x, y), id = found && pick(found);
+      if (!found) { selection = new Set(); entered = new Set(); }
+      else if (!selection.has(id)) selection = new Set([id]);
+      refresh();
+    }
+    openMenu(x, y);
+  }
+
+  function openMenu(x, y) {
+    const kind = selection.size ? 'items' : 'board';
+    for (const button of menu.querySelectorAll('[data-for=items] > button')) {
+      const tool = button === $('menuAlign') ? $('alignButton') : $('tools').querySelector(`[data-cmd=${button.dataset.cmd}]`);
+      if (!tool) continue; // 貼り付けは、いつでも使える
+      button.hidden = tool.hidden || (tool.disabled && (tool === $('alignButton') || tool.dataset.cmd === 'group'));
+    }
+    menu.querySelector('[data-cmd=gray]').setAttribute('aria-checked', $('gray').getAttribute('aria-pressed'));
+    $('menuLock').textContent = $('lock').textContent;
+    menu.querySelector('[data-cmd=selectAll]').disabled = !items.length;
+    for (const part of menu.querySelectorAll('[data-for]')) {
+      part.hidden = part.dataset.for !== kind || !part.querySelector(':scope > button:not([hidden])')
+        || (!doc && Boolean(part.querySelector('[data-cmd=undo]')));
+    }
+    closeSub();
+    menuPoint = [x, y];
+    menu.hidden = false;
+    menu.scrollTop = 0;
+    place(menu, x, y);
+    menu.focus();
+  }
+  function place(element, x, y) {
+    element.style.left = `${Math.max(8, Math.min(x, innerWidth - element.offsetWidth - 8))}px`;
+    element.style.top = `${Math.max(8, Math.min(y, innerHeight - element.offsetHeight - 8))}px`;
+  }
+  function closeMenu() {
+    if (menu.hidden) return;
+    const focused = menu.contains(document.activeElement);
+    menu.hidden = true;
+    closeSub();
+    if (focused) canvas.focus();
+  }
+  function openSub() {
+    if (!sub.hidden) return;
+    const r = $('menuAlign').getBoundingClientRect();
+    sub.hidden = false;
+    $('menuAlign').setAttribute('aria-expanded', 'true');
+    // 右に入らなければ左に出す
+    place(sub, r.right + sub.offsetWidth + 8 > innerWidth ? r.left - sub.offsetWidth : r.right, r.top - 5);
+  }
+  function closeSub() { sub.hidden = true; $('menuAlign').setAttribute('aria-expanded', 'false'); }
+
+  // 項目の操作は [data-cmd] のclickで動く。その前に閉じて、位置を渡す
+  menu.addEventListener('click', (e) => { if (e.target.closest('[data-cmd]')) { menuAt = menuPoint; closeMenu(); } }, true);
+  menu.addEventListener('click', () => { menuAt = null; });
+  $('menuAlign').addEventListener('click', openSub);
+  menu.addEventListener('pointerover', (e) => {
+    const button = e.target.closest('button');
+    if (button === $('menuAlign')) openSub();
+    else if (button && !sub.contains(button)) closeSub();
+  });
+  menu.addEventListener('contextmenu', (e) => e.preventDefault());
+  menu.addEventListener('keydown', (e) => {
+    const inSub = sub.contains(document.activeElement);
+    const list = [...(inSub ? sub : menu).querySelectorAll('button:not(:disabled)')].filter((b) => b.offsetParent !== null && (inSub || !sub.contains(b)));
+    const now = list.indexOf(document.activeElement);
+    const go = (i) => { const b = list[(i + list.length) % list.length]; if (b) b.focus(); };
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.stopPropagation();
+      if (document.activeElement === $('menuAlign')) { e.preventDefault(); openSub(); sub.querySelector('button:not(:disabled)').focus(); }
+      return; // ほかの項目は、ボタンの標準の動作で実行される
+    }
+    if (e.key === 'ArrowDown') go(now + 1);
+    else if (e.key === 'ArrowUp') go(now < 0 ? -1 : now - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(-1);
+    else if (e.key === 'ArrowRight') { if (document.activeElement === $('menuAlign')) { openSub(); sub.querySelector('button:not(:disabled)').focus(); } }
+    else if (e.key === 'ArrowLeft' || (e.key === 'Escape' && inSub)) { if (inSub) { $('menuAlign').focus(); closeSub(); } }
+    else if (e.key === 'Escape' || e.key === 'Tab') closeMenu();
+    else { closeMenu(); return; } // ショートカットは、閉じてからそのまま効かせる
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  for (const type of ['pointerdown', 'wheel']) addEventListener(type, (e) => { if (!menu.contains(e.target)) closeMenu(); }, { capture: true, passive: true });
+  addEventListener('blur', closeMenu);
+  addEventListener('resize', closeMenu);
+
+  /** キーボードから。選択したものの中央か、画面の中央に出す。 */
+  function menuFromKey() {
+    if (busy || cropping || drag) return;
+    const box = union(selectedNodes().map((n) => n.worldBox));
+    const [x, y] = box ? toScreen([(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]) : [innerWidth / 2, innerHeight / 2];
+    openMenu(x, y);
+    const first = [...menu.querySelectorAll('button:not(:disabled)')].find((b) => b.offsetParent !== null);
+    if (first) first.focus();
   }
 
   const KEYS = { c: 'crop', g: 'gray', n: 'addNote', enter: 'edit', f: 'fit', h: 'flipX', v: 'flipY', ']': 'front', '[': 'back', l: 'lock', '?': 'help', delete: 'remove', backspace: 'remove', escape: 'clear' };
@@ -1444,6 +1601,7 @@
       if (key === 'escape' || (key === 'enter' && (e.ctrlKey || e.metaKey))) { e.preventDefault(); finishEdit(); }
       if (key !== 's' || !(e.ctrlKey || e.metaKey)) return; // 保存以外は編集欄に任せる
     }
+    if (key === 'contextmenu' || (key === 'f10' && e.shiftKey)) { e.preventDefault(); menuFromKey(); return; }
     if (key === 'enter' && document.activeElement.tagName === 'BUTTON') return;
     if (cropping && (key === 'escape' || key === 'enter')) { e.preventDefault(); if (key === 'enter') finishCrop(); else cancelCrop(); return; }
     if (document.activeElement.tagName === 'INPUT' && !(e.ctrlKey || e.metaKey) && key !== 'escape') return; // つまみの操作

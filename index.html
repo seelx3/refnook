@@ -104,6 +104,64 @@
   <p class="note">Supports PureRef 2.x .pur files. Everything is processed inside this browser; your files are never uploaded.<br>RefNook is an unofficial tool. It is not affiliated with, endorsed by, or sponsored by Idyllic Pixel AB, the developer of PureRef.</p>
 </main>
 
+<div id="menu" class="menu" role="menu" aria-label="Menu" tabindex="-1" hidden>
+  <div role="group" data-for="items">
+    <button data-cmd="edit" role="menuitem">Edit text<kbd>Enter</kbd></button>
+    <button data-cmd="crop" role="menuitem">Crop<kbd>C</kbd></button>
+    <button data-cmd="gray" role="menuitemcheckbox" aria-checked="false">Gray<kbd>G</kbd></button>
+  </div>
+  <div role="group" data-for="items">
+    <button data-cmd="flipX" role="menuitem">Flip horizontal<kbd>H</kbd></button>
+    <button data-cmd="flipY" role="menuitem">Flip vertical<kbd>V</kbd></button>
+    <button data-cmd="front" role="menuitem">Bring to front<kbd>]</kbd></button>
+    <button data-cmd="back" role="menuitem">Send to back<kbd>[</kbd></button>
+  </div>
+  <div role="group" data-for="items">
+    <button data-cmd="group" role="menuitem">Group<kbd>Ctrl+G</kbd></button>
+    <button data-cmd="ungroup" role="menuitem">Ungroup<kbd>Ctrl+Shift+G</kbd></button>
+    <button id="menuAlign" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-controls="menuSub">Align</button>
+    <div id="menuSub" class="menu" role="menu" aria-label="Align" hidden>
+      <button data-cmd="alignLeft" role="menuitem">Align left</button>
+      <button data-cmd="alignCenter" role="menuitem">Align center</button>
+      <button data-cmd="alignRight" role="menuitem">Align right</button>
+      <span class="line"></span>
+      <button data-cmd="alignTop" role="menuitem">Align top</button>
+      <button data-cmd="alignMiddle" role="menuitem">Align middle</button>
+      <button data-cmd="alignBottom" role="menuitem">Align bottom</button>
+      <span class="line"></span>
+      <button data-cmd="spreadX" role="menuitem">Space horizontally</button>
+      <button data-cmd="spreadY" role="menuitem">Space vertically</button>
+      <span class="line"></span>
+      <button data-cmd="sameHeight" role="menuitem">Same height</button>
+      <button data-cmd="sameWidth" role="menuitem">Same width</button>
+      <button data-cmd="pack" role="menuitem">Auto arrange</button>
+    </div>
+  </div>
+  <div role="group" data-for="items">
+    <button data-cmd="paste" role="menuitem">Paste<kbd>Ctrl+V</kbd></button>
+    <button data-cmd="duplicate" role="menuitem">Duplicate<kbd>Ctrl+D</kbd></button>
+    <button data-cmd="lock" role="menuitem"><span id="menuLock">Lock</span><kbd>L</kbd></button>
+    <button data-cmd="remove" role="menuitem">Delete<kbd>Del</kbd></button>
+  </div>
+  <div role="group" data-for="board">
+    <button data-cmd="paste" role="menuitem">Paste<kbd>Ctrl+V</kbd></button>
+    <button data-cmd="addImages" role="menuitem">Add images</button>
+    <button data-cmd="addNote" role="menuitem">Add note<kbd>N</kbd></button>
+  </div>
+  <div role="group" data-for="board">
+    <button data-cmd="undo" role="menuitem">Undo<kbd>Ctrl+Z</kbd></button>
+    <button data-cmd="redo" role="menuitem">Redo<kbd>Ctrl+Y</kbd></button>
+    <button data-cmd="selectAll" role="menuitem">Select all<kbd>Ctrl+A</kbd></button>
+    <button data-cmd="fit" role="menuitem">Fit view<kbd>F</kbd></button>
+  </div>
+  <div role="group" data-for="board">
+    <button data-cmd="create" role="menuitem">New</button>
+    <button data-cmd="open" role="menuitem">Open<kbd>Ctrl+O</kbd></button>
+    <button data-cmd="save" role="menuitem">Save<kbd>Ctrl+S</kbd></button>
+    <button data-cmd="saveAs" role="menuitem">Save as<kbd>Ctrl+Shift+S</kbd></button>
+  </div>
+</div>
+
 <div id="message" role="status" hidden><p></p><button id="dismiss">Close</button></div>
 <div id="busy" hidden><p></p></div>
 
@@ -112,6 +170,7 @@
   <dl>
     <dt>Mouse wheel</dt><dd>Zoom in / out</dd>
     <dt>Drag with the middle or right button</dt><dd>Pan the view (Space + drag also works)</dd>
+    <dt>Right-click</dt><dd>Show the menu (on a touch screen, press and hold)</dd>
     <dt>Adding images</dt><dd>Drop files, paste with Ctrl+V, or use “Add images”</dd>
     <dt>N</dt><dd>Add a note (pasting text with Ctrl+V also creates one)</dd>
     <dt>Double-click a note, or Enter</dt><dd>Edit its text (Esc to finish)</dd>
