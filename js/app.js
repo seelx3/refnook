@@ -6,6 +6,7 @@
 (function () {
   'use strict';
 
+  const { t } = I18n;
   const $ = (id) => document.getElementById(id);
   const canvas = $('canvas');
   const ctx = canvas.getContext('2d');
@@ -324,7 +325,7 @@
         const name = p.image && p.image.source ? p.image.source.split(/[\\/]/).pop() : '';
         g.fillStyle = '#bbb'; g.textAlign = 'center';
         g.font = `${size}px system-ui, sans-serif`;
-        g.fillText(p.state === 'broken' ? '表示できない形式' : '外部リンクの画像', (l + r) / 2, (t + b) / 2, r - l);
+        g.fillText(p.state === 'broken' ? I18n.t('Unsupported image format') : I18n.t('Externally linked image'), (l + r) / 2, (t + b) / 2, r - l);
         g.fillText(name, (l + r) / 2, (t + b) / 2 + size * 1.4, r - l);
       }
     } else {
@@ -739,7 +740,7 @@
   const FILE_TYPES = [{ description: 'PureRef', accept: { 'application/octet-stream': ['.pur'] } }];
   const aborted = (e) => e && e.name === 'AbortError';
 
-  async function working(label, task) {
+  async function working(label, failed, task) {
     if (busy) return;
     busy = true;
     $('busy').firstElementChild.textContent = label;
@@ -748,7 +749,7 @@
     await new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); setTimeout(done, 200); });
     try { return await task(); } catch (e) {
       console.error(e);
-      say(`${label.replace('中…', '')}に失敗しました。\n${e.message}`);
+      say(`${failed}\n${e.message}`);
     } finally { busy = false; $('busy').hidden = true; refresh(); }
   }
 
@@ -758,10 +759,10 @@
     try {
       const [handle] = await showOpenFilePicker({ types: FILE_TYPES });
       await load(await handle.getFile(), handle);
-    } catch (e) { if (!aborted(e)) say(`ファイルを開けません。\n${e.message}`); }
+    } catch (e) { if (!aborted(e)) say(`${t('Cannot open the file.')}\n${e.message}`); }
   }
 
-  const load = (file, handle) => working('読み込み中…', async () => {
+  const load = (file, handle) => working(t('Loading…'), t('Could not load the file.'), async () => {
     await Pur.init();
     const next = Pur.read(new Uint8Array(await file.arrayBuffer()));
     cancelDrag();
@@ -773,12 +774,12 @@
     fit(scene.box);
     const linked = [...doc.images.values()].filter((i) => !i.data).length;
     const notes = [...doc.warnings];
-    if (linked) notes.push(`外部リンクの画像が${linked}枚あります。ブラウザからは読めないため、枠だけ表示します(保存しても失われません)`);
+    if (linked) notes.push(t('Externally linked images: {0}. A browser cannot read them, so only their frames are shown (they are kept when you save).', linked));
     if (notes.length) say(notes.join('\n')); else $('message').hidden = true;
   });
 
   async function confirmDiscard() {
-    return !isDirty() || ask('保存していない変更があります。破棄して別のファイルを開きますか?', '破棄して開く');
+    return !isDirty() || ask(t('You have unsaved changes. Discard them and continue?'), t('Discard changes'));
   }
 
   function ask(text, ok) {
@@ -802,7 +803,7 @@
     }
     const bytes = Pur.write(target);
     const problems = Pur.check(bytes, target);
-    if (problems.length) throw new Error('書き出した内容の照合で違いが見つかったため、保存を中止しました。\n' + problems.slice(0, 5).join('\n'));
+    if (problems.length) throw new Error(t('Saving was stopped because the written data did not match the board.') + '\n' + problems.slice(0, 5).join('\n'));
     return bytes;
   }
 
@@ -852,10 +853,10 @@
         try { file = await handle.getFile(); same = await holds(file, bytes); } catch (e) { console.warn('読み直し:', e); }
       }
       if (same) return file;
-      if (!failure) throw new Error(same === null ? '書き込みましたが、読み直して確かめられませんでした。もう一度保存してください。' : '書き込んだ内容がファイルと一致しません。もう一度保存するか、「別名で保存」を使ってください。');
-      if (modified !== null && file && file.lastModified !== modified) throw new Error('保存中に、別のアプリがこのファイルを変更しました。もう一度保存すると、上書きしてよいか確認します。');
+      if (!failure) throw new Error(same === null ? t('The file was written, but it could not be read back to verify it. Please save again.') : t('The file does not match what was written. Save again, or use “Save as”.'));
+      if (modified !== null && file && file.lastModified !== modified) throw new Error(t('Another app changed this file while it was being saved. If you save again, you will be asked whether to overwrite it.'));
       if (!TEMPORARY.includes(failure.name) || attempt === 4) {
-        throw new Error(`ファイルに書き込めませんでした。変更はこの画面に残っています。別のアプリがファイルを使っていないか確かめて保存し直すか、「別名で保存」を使ってください。\n(${failure.name})`);
+        throw new Error(`${t('Could not write to the file. Your changes are still here. Check that no other app is using the file and save again, or use “Save as”.')}\n(${failure.name})`);
       }
       await pause(250 * 2 ** attempt);
     }
@@ -868,18 +869,18 @@
       if (handle) {
         const file = await handle.getFile().catch(() => null);
         if (file && file.lastModified !== fileModified
-          && !(await ask(`「${fileName}」は、開いた後に別のアプリで変更されています。上書きすると、その変更は失われます。`, '上書きする'))) return;
+          && !(await ask(t('“{0}” has been changed by another app since you opened it. Overwriting it will lose those changes.', fileName), t('Overwrite')))) return;
         if (doc.warnings.length
-          && !(await ask(`このファイルには次の問題があります。上書きすると元に戻せません。「別名で保存」なら元のファイルが残ります。\n\n${doc.warnings.join('\n')}`, '上書きする'))) return;
+          && !(await ask(`${t('This file has the problems below. Overwriting it cannot be undone. “Save as” keeps the original file.')}\n\n${doc.warnings.join('\n')}`, t('Overwrite')))) return;
         modified = file && file.lastModified;
         // 許可の確認はクリック直後でないと出せないので、重い処理より先に行う
         if (handle.requestPermission && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') return;
       } else if (window.showSaveFilePicker) {
         handle = await showSaveFilePicker({ types: FILE_TYPES, suggestedName: fileName });
       }
-    } catch (e) { if (!aborted(e)) say(`保存できません。\n${e.message}`); return; }
+    } catch (e) { if (!aborted(e)) say(`${t('Cannot save the file.')}\n${e.message}`); return; }
 
-    await working('保存中…', async () => {
+    await working(t('Saving…'), t('Could not save the file.'), async () => {
       const bytes = await build();
       if (handle) {
         const file = await store(handle, bytes, modified);
@@ -893,7 +894,7 @@
       }
       doc = { ...doc, checksum: Pur.checksumOf(bytes), warnings: [] };
       savedItems = items;
-      say(handle ? `「${fileName}」に保存しました。` : `「${fileName}」をダウンロードしました。`, 4000);
+      say(handle ? t('Saved to “{0}”.', fileName) : t('Downloaded “{0}”.', fileName), 4000);
     });
   }
 
@@ -911,7 +912,7 @@
     const file = e.dataTransfer.files[0], item = e.dataTransfer.items[0];
     if (busy) return;
     if (!file) {
-      if (e.dataTransfer.types.includes('text/uri-list')) say('このサイトの画像は、ドロップでは受け取れません。画像を右クリックでコピーして、ここに貼り付けてください。');
+      if (e.dataTransfer.types.includes('text/uri-list')) say(t('Images on this page cannot be added by dropping them. Right-click the image to copy it, then paste it here.'));
       return;
     }
     settle();
@@ -927,7 +928,7 @@
   function startDocument() {
     cancelDrag();
     clearPictures();
-    doc = Pur.create(); fileName = '無題.pur'; fileHandle = null;
+    doc = Pur.create(); fileName = `${t('Untitled')}.pur`; fileHandle = null;
     undoStack = []; redoStack = []; selection = new Set(); entered = new Set(); editing = cropping = null;
     view = { x: innerWidth / 2, y: innerHeight / 2, scale: 1 };
     setItems(doc.items);
@@ -937,12 +938,12 @@
 
   async function create() {
     if (!(await confirmDiscard())) return;
-    await working('準備中…', () => Pur.init());
+    await working(t('Preparing…'), t('Could not get ready.'), () => Pur.init());
     startDocument();
   }
 
   /** at: 画面上の位置。そこを中心に並べる。 */
-  const addImages = (files, at) => working('画像を追加中…', async () => {
+  const addImages = (files, at) => working(t('Adding images…'), t('Could not add the images.'), async () => {
     await Pur.init();
     const added = [], failed = [];
     for (const file of files) {
@@ -969,7 +970,7 @@
       setItems(target.items);
       if (first || added.length > 1) fit(scene.box);
     }
-    if (failed.length) say(`次のファイルは画像として読めませんでした。\n${failed.join('\n')}`);
+    if (failed.length) say(`${t('These files could not be read as images:')}\n${failed.join('\n')}`);
   });
 
   /** 全体が横長の長方形になるよう、行に分けて並べる。[[画像, 中心x, 中心y], ...] */
@@ -1002,7 +1003,7 @@
     if (files.length) { addImages(files, pasteAt()); return; }
     if (!text.trim()) return;
     const at = pasteAt();
-    await working('準備中…', () => Pur.init());
+    await working(t('Preparing…'), t('Could not get ready.'), () => Pur.init());
     addNote(text, at);
     finishEdit();
   });
@@ -1021,7 +1022,7 @@
     if (selection.size !== 1 || !node || node.item.type !== 'image') return;
     const { image } = pictureOf(node.item.image);
     const matrix = mul(node.world, fromQt(node.item.imageTransform)), inverse = invert(fromQt(node.item.imageTransform));
-    if (!image || !image.width || !invert(matrix) || !inverse) { say('この画像は切り抜けません。'); return; }
+    if (!image || !image.width || !invert(matrix) || !inverse) { say(t('This image cannot be cropped.')); return; }
     cropping = { node, matrix, size: [image.width, image.height], rect: mapBox(inverse, node.box), touched: false };
     refresh();
   }
@@ -1259,7 +1260,7 @@
     const [node] = editableNodes();
     if (selection.size !== 1 || !node || node.item.type !== 'note' || !invert(node.world)) return;
     if (/<(table|img|hr)\b/i.test(node.item.text)
-      && !(await ask('このノートには、この画面で編集できない表や画像が含まれています。編集すると失われます。', '編集する'))) return;
+      && !(await ask(t('This note contains tables or images that cannot be edited here. They will be lost if you edit it.'), t('Edit anyway')))) return;
     startEdit({ draft: { ...node.item }, isNew: false, parent: node.parent ? node.parent.world : IDENTITY, corner: [node.box[0], node.box[1]] });
   }
 
@@ -1388,6 +1389,12 @@
   });
   $('done').addEventListener('click', finishEdit);
 
+  $('language').addEventListener('mousedown', (e) => e.preventDefault()); // 編集中のノートからフォーカスを奪わない
+  $('language').addEventListener('click', (e) => {
+    const button = e.target.closest('[data-language]');
+    if (button) { I18n.set(button.dataset.language); refresh(); }
+  });
+
   addEventListener('beforeunload', (e) => { if (isDirty()) e.preventDefault(); });
 
   // ---------------------------------------------------------------- 画面の部品
@@ -1415,7 +1422,7 @@
     spreadX: () => spread(0), spreadY: () => spread(1),
     sameHeight: () => sameSize(1), sameWidth: () => sameSize(0), pack: packSelection,
     addImages: () => $('images').click(),
-    addNote: async () => { if (!doc) await working('準備中…', () => Pur.init()); addNote('', pasteAt()); },
+    addNote: async () => { if (!doc) await working(t('Preparing…'), t('Could not get ready.'), () => Pur.init()); addNote('', pasteAt()); },
     selectAll: () => { selection = new Set(scene.roots.filter((n) => n.box).map((n) => n.item.id)); refresh(); },
     clear: () => { if (drag) cancelDrag(); else { selection = new Set(); entered = new Set(); refresh(); } },
   };
@@ -1463,7 +1470,7 @@
   function refresh() {
     $('empty').hidden = Boolean(doc);
     $('file').textContent = doc ? (isDirty() ? '● ' : '') + fileName : '';
-    $('file').title = doc && isDirty() ? '保存していない変更があります' : '';
+    $('file').title = doc && isDirty() ? t('You have unsaved changes') : '';
     document.title = doc ? `${isDirty() ? '● ' : ''}${fileName}` : 'RefNook';
     $('zoom').textContent = `${view.scale < 0.01 ? (view.scale * 100).toFixed(1) : Math.round(view.scale * 100)}%`;
     const set = (name, disabled) => { for (const b of document.querySelectorAll(`[data-cmd=${name}]`)) b.disabled = disabled; };
@@ -1485,10 +1492,10 @@
       for (const name of ['group', 'align', 'alignLeft', 'alignCenter', 'alignRight', 'alignTop', 'alignMiddle', 'alignBottom', 'sameHeight', 'sameWidth', 'pack']) set(name, nodes.length < 2);
       if (nodes.length < 2) { $('align').hidden = true; $('alignButton').setAttribute('aria-expanded', 'false'); }
       for (const name of ['spreadX', 'spreadY']) set(name, nodes.length < 3);
-      $('count').textContent = `${selection.size}個を選択`;
+      $('count').textContent = t('{0} selected', selection.size);
       const only = selection.size === 1 && scene.nodes.get([...selection][0]).item;
       $('edit').hidden = !(only && only.type === 'note' && !only.locked);
-      $('lock').textContent = [...selection].every((id) => scene.nodes.get(id).item.locked) ? 'ロック解除' : 'ロック';
+      $('lock').textContent = [...selection].every((id) => scene.nodes.get(id).item.locked) ? t('Unlock') : t('Lock');
       for (const name of ['flipX', 'flipY', 'front', 'back', 'duplicate', 'remove']) set(name, !editable);
     }
     draw();

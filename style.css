@@ -19,6 +19,12 @@ button.primary:hover { background: #74b3ff; }
 #bar .gap { flex: 1; }
 #file { padding-inline: 10px; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #zoom { width: 4em; text-align: right; padding-inline: 4px; color: var(--dim); font-variant-numeric: tabular-nums; }
+/* 今の言語を明るい面で示す2択のスイッチ */
+#language { display: flex; gap: 2px; margin-left: 8px; padding: 2px; background: #222; border-radius: 7px; }
+#language button { padding: 2px 9px; font-size: 13px; color: var(--dim); transition: background-color .12s, color .12s; }
+#language button:hover { background: #3a3a3a; color: var(--ink); }
+#language button[aria-pressed=true] { background: #565656; color: var(--ink); cursor: default; }
+@media (prefers-reduced-motion: reduce) { #language button { transition: none; } }
 .rule { width: 1px; height: 18px; margin-inline: 6px; background: var(--line); }
 #tools, #format, #crop { bottom: 16px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); justify-content: center; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; }
 #count { padding-inline: 8px; color: var(--dim); }

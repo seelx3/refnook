@@ -33,6 +33,9 @@
 (function (root) {
   'use strict';
 
+  // i18n.js があれば表示中の言語、なければ英語で知らせる
+  const t = root.I18n ? root.I18n.t : (text, ...values) => text.replace(/\{(\d)\}/g, (_, i) => values[i]);
+
   const APPLICATION_ID = 940753918;
   const USER_VERSION = 200101;
   const DEFAULT_APP_VERSION = '2.1.3';
@@ -132,7 +135,7 @@
     }
     skip(n) {
       const at = this.pos;
-      if (n > this.bytes.length - at) throw corrupt('データが途中で終わっています');
+      if (n > this.bytes.length - at) throw corrupt(t('The data ends unexpectedly'));
       this.pos = at + n;
       return at;
     }
@@ -145,7 +148,7 @@
     f64() { return this.view.getFloat64(this.skip(8)); }
     u64() {
       const value = this.view.getBigUint64(this.skip(8));
-      if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw corrupt('長さの値が大きすぎます');
+      if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw corrupt(t('A length value is too large'));
       return Number(value);
     }
     doubles(n) { return Array.from({ length: n }, () => this.f64()); }
@@ -153,12 +156,12 @@
     qstring() {
       const raw = this.qbytes();
       if (raw === null) return null;
-      if (raw.length % 2) throw corrupt('文字列の長さが不正です');
+      if (raw.length % 2) throw corrupt(t('A string has an invalid length'));
       let text = '';
       for (let i = 0; i < raw.length; i += 2) text += String.fromCharCode((raw[i] << 8) | raw[i + 1]);
       return text;
     }
-    end() { if (this.pos !== this.bytes.length) throw corrupt('余分なデータがあります'); }
+    end() { if (this.pos !== this.bytes.length) throw corrupt(t('There is unexpected extra data')); }
   }
 
   class Writer {
@@ -198,10 +201,10 @@
     let formatVersion;
     try { formatVersion = r.qstring(); } catch (e) { formatVersion = null; }
     const m = /^(\d+)\.(\d+)/.exec(formatVersion || '');
-    if (!m) throw corrupt('PureRefのファイルではないか、壊れています');
+    if (!m) throw corrupt(t('This is not a PureRef file, or it is damaged'));
     const major = Number(m[1]);
-    if (major < 2) throw new PurError('legacy-1x', 'PureRef 1.x形式のファイルです(未対応)');
-    if (major > 2) throw new PurError('too-new', `未対応の新しい形式です(形式版 ${formatVersion})`);
+    if (major < 2) throw new PurError('legacy-1x', t('This is a PureRef 1.x file, which is not supported'));
+    if (major > 2) throw new PurError('too-new', t('This file uses a newer format that is not supported (format version {0})', formatVersion));
     r.u32();
     const size = r.u64();
     const appVersion = r.qstring();
@@ -215,7 +218,7 @@
     const header = parseHeader(file);
     const { size, headerSize } = header;
     if (size < headerSize || size + headerSize !== file.length) {
-      throw corrupt('ファイルの長さがヘッダーの記載と合いません');
+      throw corrupt(t('The file length does not match its header'));
     }
     const database = new Uint8Array(size);
     database.set(file.subarray(size), 0);
@@ -230,7 +233,7 @@
     const checksumSize = 4 + 64;
     const tailStart = head.length + checksumSize;
     const headerSize = tailStart + thumb.length;
-    if (headerSize > database.length) throw new PurError('invalid-doc', 'サムネイルが大きすぎます');
+    if (headerSize > database.length) throw new PurError('invalid-doc', t('The thumbnail is too large'));
     const file = new Uint8Array(headerSize + database.length);
     file.set(head, 0);
     file.set(thumb, tailStart);
@@ -252,7 +255,7 @@
       for (const c of r.qbytes() || []) if (c) name += String.fromCharCode(c);
     }
     if (id !== typeId || name !== (typeName || null)) {
-      throw corrupt(`値の型が想定と違います(${id}${name ? ' ' + name : ''})`);
+      throw corrupt(t('A value has an unexpected type ({0})', `${id}${name ? ' ' + name : ''}`));
     }
     return isNull ? null : r;
   }
@@ -276,14 +279,14 @@
       return value;
     },
     encode(value) {
-      if (value.length !== count) throw new PurError('invalid-doc', `数値が${count}個必要です`);
+      if (value.length !== count) throw new PurError('invalid-doc', t('{0} numbers are required', count));
       return startVariant(typeId).doubles(value).done();
     },
   });
 
   function readPath(r) {
     const count = r.u32();
-    if (count * 20 > r.bytes.length - r.pos) throw corrupt('パスの点の数が不正です');
+    if (count * 20 > r.bytes.length - r.pos) throw corrupt(t('A path has an invalid number of points'));
     const elements = [];
     for (let i = 0; i < count; i++) elements.push([r.i32(), r.f64(), r.f64()]);
     return count ? { elements, start: r.i32(), fillRule: r.i32() } : { elements, start: 0, fillRule: 0 };
@@ -348,14 +351,14 @@
       const integer = () => {
         const sign = r.i32();
         const blocks = r.u64();
-        if (blocks * 4 > r.bytes.length - r.pos) throw corrupt('並び順の値が不正です');
+        if (blocks * 4 > r.bytes.length - r.pos) throw corrupt(t('A sort order value is invalid'));
         let value = 0n;
         for (let i = 0; i < blocks; i++) value |= BigInt(r.u32()) << BigInt(32 * i);
         return sign < 0 ? -value : value;
       };
       const value = [integer(), integer()];
       r.end();
-      if (value[1] <= 0n) throw corrupt('並び順の分母が不正です');
+      if (value[1] <= 0n) throw corrupt(t('A sort order denominator is invalid'));
       return value;
     },
     /** 1以上の整数だけを書く */
@@ -384,13 +387,13 @@
 
   async function init(config) {
     if (!SQL) {
-      if (typeof root.initSqlJs !== 'function') throw new Error('sql.jsが読み込まれていません');
+      if (typeof root.initSqlJs !== 'function') throw new Error(t('sql.js is not loaded'));
       SQL = await root.initSqlJs(config);
     }
   }
 
   function requireSql() {
-    if (!SQL) throw new Error('先に await Pur.init() を呼んでください');
+    if (!SQL) throw new Error(t('Call await Pur.init() first'));
     return SQL;
   }
 
@@ -406,12 +409,12 @@
     const present = query(db, `PRAGMA table_info(${table})`).map((row) => row[1]);
     const wanted = Object.keys(TABLES[table]);
     for (const name of present) {
-      if (!wanted.includes(name)) warnings.push(`未知の列 ${table}.${name} は保存時に失われます`);
+      if (!wanted.includes(name)) warnings.push(t('Unknown column {0} will be lost when you save', `${table}.${name}`));
     }
     const columns = wanted.filter((name) => present.includes(name));
-    if (!columns.includes('id')) throw corrupt(`${table} テーブルがないか、壊れています`);
+    if (!columns.includes('id')) throw corrupt(t('Table {0} is missing or damaged', table));
     const missing = wanted.filter((name) => !present.includes(name));
-    if (missing.length) warnings.push(`${table} に列がありません: ${missing.join(', ')}`);
+    if (missing.length) warnings.push(t('Table {0} is missing columns: {1}', table, missing.join(', ')));
     const select = columns.map((c) =>
       `typeof(${c}), CASE typeof(${c}) WHEN 'text' THEN CAST(${c} AS BLOB) ELSE ${c} END`);
     return query(db, `SELECT ${select.join(', ')} FROM ${table} ORDER BY id`).map((cells) => {
@@ -436,7 +439,7 @@
         }
         statements.get(marks).run(columns.map((c) => {
           const value = row[c];
-          if (value === undefined) throw new Error(`${table}.${c} の値がありません`);
+          if (value === undefined) throw new Error(t('{0} has no value', `${table}.${c}`));
           return typeof value === 'string' ? toUtf8.encode(value) : value;
         }));
       }
@@ -456,11 +459,11 @@
 
   function fromLatin1(value) {
     if (value instanceof Uint8Array) return value;
-    if (typeof value !== 'string') throw corrupt('値がバイト列ではありません');
+    if (typeof value !== 'string') throw corrupt(t('A value is not binary data'));
     const bytes = new Uint8Array(value.length);
     for (let i = 0; i < value.length; i++) {
       const c = value.charCodeAt(i);
-      if (c > 255) throw corrupt('値がバイト列ではありません');
+      if (c > 255) throw corrupt(t('A value is not binary data'));
       bytes[i] = c;
     }
     return bytes;
@@ -491,7 +494,7 @@
       return readDatabase(db, header);
     } catch (e) {
       if (e instanceof PurError) throw e;
-      throw corrupt(`データベースを読めません: ${e.message}`);
+      throw corrupt(t('Cannot read the database: {0}', e.message));
     } finally {
       if (db) db.close();
     }
@@ -499,13 +502,13 @@
 
   function readDatabase(db, header) {
     const warnings = [];
-    if (!header.checksumValid) warnings.push('チェックサムが一致しません。ファイルが壊れている可能性があります');
+    if (!header.checksumValid) warnings.push(t('The checksum does not match. The file may be damaged'));
     const version = query(db, 'PRAGMA user_version')[0][0];
     if (version > USER_VERSION) {
-      throw new PurError('too-new', `新しいPureRefのファイルです(データ版 ${version})`);
+      throw new PurError('too-new', t('This file was made by a newer PureRef (data version {0})', version));
     }
     for (const [name] of query(db, "SELECT name FROM sqlite_master WHERE type = 'table'")) {
-      if (!TABLES[name] && !name.startsWith('sqlite_')) warnings.push(`未知のテーブル ${name} は保存時に失われます`);
+      if (!TABLES[name] && !name.startsWith('sqlite_')) warnings.push(t('Unknown table {0} will be lost when you save', name));
     }
     const tables = {};
     for (const name of Object.keys(TABLES)) tables[name] = readTable(db, name, warnings);
@@ -527,11 +530,10 @@
     const drawingRows = byId(tables.items_drawings);
 
     const items = tables.items.map((row) => {
-      const at = `アイテム${row.id}`;
       const item = {
         id: row.id, parent: orElse(row.parent, -1), type: 'unknown', name: orElse(row.name, null),
-        transform: decodeCell(transformCodec, row.transform, `${at}の位置`) || IDENTITY.slice(),
-        order: decodeCell(rationalCodec, row.sort_order, `${at}の並び順`),
+        transform: decodeCell(transformCodec, row.transform, t('Item {0}, position', row.id)) || IDENTITY.slice(),
+        order: decodeCell(rationalCodec, row.sort_order, t('Item {0}, sort order', row.id)),
         z: orElse(row.z, 0), opacity: orElse(row.opacity, 1), locked: orElse(row.locked, 0),
         // 列の宣言がINTEGERなので、数字だけのコメントは数値で入っている。
         comment: orElse(row.comment, null) === null ? null : String(row.comment),
@@ -539,19 +541,19 @@
       let sub;
       if ((sub = imageRows.get(row.id))) {
         const image = images.get(sub.image);
-        if (!image) warnings.push(`${at}: 画像データ${sub.image}がありません`);
+        if (!image) warnings.push(t('Item {0}: image data {1} is missing', row.id, sub.image));
         const w = image ? image.width : 0, h = image ? image.height : 0;
         Object.assign(item, {
           type: 'image', image: orElse(sub.image, null),
-          imageTransform: decodeCell(transformCodec, sub.image_transform, `${at}の画像位置`) || centered(w, h),
-          bounds: decodeCell(pathCodec, sub.image_bounds, `${at}の切り抜き`) || rectPath(-w / 2, -h / 2, w, h),
+          imageTransform: decodeCell(transformCodec, sub.image_transform, t('Item {0}, image position', row.id)) || centered(w, h),
+          bounds: decodeCell(pathCodec, sub.image_bounds, t('Item {0}, crop', row.id)) || rectPath(-w / 2, -h / 2, w, h),
           playbackSpeed: orElse(sub.playback_speed, 1), playbackState: orElse(sub.playback_state, 0),
           playbackFrame: orElse(sub.playback_frame, 0), flags: orElse(sub.flags, 1),
         });
       } else if ((sub = noteRows.get(row.id))) {
         Object.assign(item, {
           type: 'note', text: orElse(sub.text, ''), textColor: orElse(sub.text_color, null),
-          fixedSize: decodeCell(sizeCodec, sub.fixed_size, `${at}の寸法`) || [-1, -1],
+          fixedSize: decodeCell(sizeCodec, sub.fixed_size, t('Item {0}, size', row.id)) || [-1, -1],
           backgroundColor: orElse(sub.background_color, ''), style: orElse(sub.style, 0),
         });
       } else if ((sub = groupRows.get(row.id))) {
@@ -560,10 +562,10 @@
         });
       } else if ((sub = drawingRows.get(row.id))) {
         Object.assign(item, {
-          type: 'drawing', strokes: decodeCell(strokesCodec, sub.strokes, `${at}の線`) || [],
+          type: 'drawing', strokes: decodeCell(strokesCodec, sub.strokes, t('Item {0}, strokes', row.id)) || [],
         });
       } else {
-        warnings.push(`${at}: 種類が分かりません`);
+        warnings.push(t('Item {0}: unknown type', row.id));
       }
       return item;
     });
@@ -583,8 +585,8 @@
       thumbnail: header.thumbnail && header.thumbnail.length ? header.thumbnail.slice() : null,
       warnings,
       metadata: {
-        sceneRect: decodeCell(rectCodec, meta.scene_rect, 'シーンの範囲'),
-        viewTransform: decodeCell(transformCodec, meta.view_transform, '表示位置'),
+        sceneRect: decodeCell(rectCodec, meta.scene_rect, t('Scene area')),
+        viewTransform: decodeCell(transformCodec, meta.view_transform, t('View position')),
         scrollX: orElse(meta.horizontal_scroll, null), scrollY: orElse(meta.vertical_scroll, null),
         lastSavePath: orElse(meta.last_save_path, null), lastLoadPath: orElse(meta.last_load_path, null),
       },
@@ -618,7 +620,7 @@
 
   function repairParents(items, warnings) {
     for (let bad = badParents(items); bad.length; bad = badParents(items)) {
-      warnings.push(`アイテム${bad[0].id}: 親の指定が不正なため、最上位に移しました`);
+      warnings.push(t('Item {0}: its parent was invalid, so it was moved to the top level', bad[0].id));
       bad[0].parent = -1;
     }
   }
@@ -663,9 +665,9 @@
   function documentRows(doc) {
     const { items, images } = doc;
     const invalid = (message) => new PurError('invalid-doc', message);
-    if (new Set(items.map((item) => item.id)).size !== items.length) throw invalid('アイテムのidが重複しています');
+    if (new Set(items.map((item) => item.id)).size !== items.length) throw invalid(t('Some items have the same id'));
     const bad = badParents(items);
-    if (bad.length) throw invalid(`アイテム${bad[0].id}の親の指定が不正です`);
+    if (bad.length) throw invalid(t('Item {0} has an invalid parent', bad[0].id));
 
     const z = new Map([...items].sort((a, b) => a.z - b.z || a.id - b.id).map((item, i) => [item.id, i + 1]));
     const order = new Map();
@@ -678,7 +680,7 @@
     const used = new Set();
     for (const item of [...items].sort((a, b) => a.id - b.id)) {
       const { id } = item;
-      if (!item.transform.every(Number.isFinite)) throw invalid(`アイテム${id}の位置が数値ではありません`);
+      if (!item.transform.every(Number.isFinite)) throw invalid(t('The position of item {0} is not a number', id));
       rows.items.push({
         parent: item.parent, id, name: item.name, transform: encodeCell(transformCodec, item.transform),
         sort_order: latin1(rationalCodec.encode(order.get(id))), z: z.get(id), opacity: item.opacity,
@@ -701,7 +703,7 @@
       } else if (item.type === 'drawing') {
         rows.items_drawings.push({ id, strokes: encodeCell(strokesCodec, item.strokes) });
       } else if (item.type !== 'unknown') {
-        throw invalid(`アイテム${id}の種類が不正です: ${item.type}`);
+        throw invalid(t('Item {0} has an invalid type: {1}', id, item.type));
       }
     }
     for (const image of images.values()) {
@@ -725,17 +727,17 @@
       const db = new SQL.Database(unwrap(bytes).database);
       try {
         const result = query(db, 'PRAGMA integrity_check').map((row) => row[0]).join(' / ');
-        if (result !== 'ok') problems.push(`データベースの検査: ${result}`);
+        if (result !== 'ok') problems.push(t('Database check: {0}', result));
       } finally { db.close(); }
     } catch (e) {
-      return [`読み直せません: ${e.message}`];
+      return [t('Cannot read the data back: {0}', e.message)];
     }
-    if (!again.checksumValid) problems.push('チェックサムが一致しません');
+    if (!again.checksumValid) problems.push(t('The checksum does not match'));
 
     const before = documentRows(doc), after = documentRows(again);
     for (const table of Object.keys(before)) {
       if (before[table].length !== after[table].length) {
-        problems.push(`${table} の件数が違います(${before[table].length} → ${after[table].length})`);
+        problems.push(t('The number of rows in {0} differs ({1} → {2})', table, before[table].length, after[table].length));
         continue;
       }
       before[table].forEach((row, i) => {
@@ -744,7 +746,7 @@
           // 数字だけのコメントは、列の型のせいで "007" が 7 になる(PureRefでも同じ)。
           const same = a === b || (a instanceof Uint8Array && b instanceof Uint8Array && sameBytes(a, b))
             || (table === 'items' && column === 'comment' && a !== null && b !== null && Number(a) === Number(b));
-          if (!same) problems.push(`${table} id=${row.id} の ${column} が違います`);
+          if (!same) problems.push(t('{0} id={1}: {2} differs', table, row.id, column));
         }
       });
     }
@@ -799,7 +801,7 @@
       opacity: 1, locked: 0, comment: null };
     if (type === 'image') {
       const image = doc.images.get(props.image);
-      if (!image) throw new PurError('invalid-doc', '画像が登録されていません');
+      if (!image) throw new PurError('invalid-doc', t('The image is not registered'));
       Object.assign(base, { imageTransform: centered(image.width, image.height),
         bounds: rectPath(-image.width / 2, -image.height / 2, image.width, image.height),
         playbackSpeed: 1, playbackState: 0, playbackFrame: 0, flags: 1 });
@@ -810,7 +812,7 @@
     } else if (type === 'drawing') {
       Object.assign(base, { strokes: [] });
     } else {
-      throw new PurError('invalid-doc', `アイテムの種類が不正です: ${type}`);
+      throw new PurError('invalid-doc', t('Invalid item type: {0}', type));
     }
     return Object.assign(base, props);
   }

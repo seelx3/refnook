@@ -8,6 +8,7 @@ async function setup() {
   while (!(frame.contentDocument && frame.contentDocument.readyState === 'complete' && frame.contentWindow.Note)) await wait(50);
   win = frame.contentWindow; page = win.document; canvas = page.getElementById('canvas');
   canvas.setPointerCapture = () => {}; // 合成イベントでは使えない
+  if (location.hash === '#run') win.I18n.set('ja'); // 下の検証は日本語の文を見る。最後の項目で既定の英語に戻す
 }
 let faults = []; // 保存のたびに先頭から1つずつ使う。{ at: 'create'|'close'|'after', error, change }
 function fakeHandle(name, bytes) {
@@ -525,6 +526,46 @@ async function runAll() {
     const d = await save();
     expect(d.items.length === 2 && d.images.size === 1, `${d.items.length}`);
     await fetch('/out/_edited.pur', { method: 'POST', body: written });
+  });
+
+  await test('表示言語: 訳の漏れがなく、切り替えても編集中の内容が残る', async (expect) => {
+    const { JA } = win.I18n, source = async (path) => (await fetch(path)).text();
+    const holes = (text) => (text.match(/\{\d\}/g) || []).sort().join();
+    for (const [en, ja] of Object.entries(JA)) expect(holes(en) === holes(ja), `値の数が違う: ${en}`);
+    const html = await source('../index.html');
+    const used = new Set();
+    for (const path of ['../js/app.js', '../js/pur.js']) {
+      for (const m of (await source(path)).matchAll(/\bt\('([^']*)'/g)) { used.add(m[1]); expect(m[1] in JA, `訳がない: ${m[1]}`); }
+    }
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const KEYS = /^(RefNook|EN|English|日本語|100%|\?|[A-Z\][]|Enter|Esc|Del|(Ctrl|Shift)\+.*|[A-Z\][] \/ [A-Z\][])$/; // 訳さない名前とキー
+    const see = (text) => { text = text.trim(); if (text && !KEYS.test(text)) { used.add(text); expect(text in JA, `訳がない: ${text}`); } };
+    const walker = parsed.createTreeWalker(parsed.documentElement, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) if (!walker.currentNode.parentElement.closest('dt') || !/^(Ctrl|N$)/.test(walker.currentNode.data)) see(walker.currentNode.data);
+    for (const name of ['title', 'aria-label', 'placeholder']) for (const e of parsed.querySelectorAll(`[${name}]`)) see(e.getAttribute(name));
+    see(parsed.querySelector('meta[name=description]').content);
+    for (const en of Object.keys(JA)) expect(used.has(en), `使われていない訳: ${en}`);
+
+    await reset();
+    key('n'); typeIn('Open'); // 画面の文と同じ文字でも、ノートは訳さない
+    const choose = (name) => page.querySelector(`[data-language=${name}]`), open = page.querySelector('[data-cmd=open]');
+    expect(open.textContent === '開く' && page.documentElement.lang === 'ja', '日本語になっていない');
+    choose('en').click();
+    expect(open.textContent === 'Open' && page.documentElement.lang === 'en' && choose('en').getAttribute('aria-pressed') === 'true' && choose('ja').getAttribute('aria-pressed') === 'false', '英語にならない');
+    expect(!/[\u3040-\u9fff]/.test(page.body.innerText.replace('日本語', '')), '日本語が残っている');
+    expect(!editor.hidden && editor.textContent === 'Open', '編集中のノートが変わった');
+    choose('ja').click();
+    expect(editor.textContent === 'Open' && open.textContent === '開く', 'ノートの文字まで訳した');
+    choose('en').click(); key('Escape');
+    expect(page.getElementById('count').textContent === '1 selected', page.getElementById('count').textContent);
+    await save();
+    expect(page.getElementById('message').textContent.startsWith('Saved to “test.pur”.'), page.getElementById('message').textContent);
+    await openBytes('bad.pur', new Uint8Array([1, 2, 3]));
+    expect(page.getElementById('message').textContent.includes('Could not load the file.\nThis is not a PureRef file'), page.getElementById('message').textContent);
+    // 読めない画像の枠(canvasに描く文)
+    const d = make(); d.images.get(d.items[0].image).data = new Uint8Array([9]);
+    await openBytes('broken.pur', Pur.write(d)); await wait(200);
+    page.querySelector('[data-cmd=fit]').click(); await wait(100);
   });
 
   log.textContent += `合計 ${results.filter((r) => r.ok).length}/${results.length}\n`;
