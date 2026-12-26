@@ -1,0 +1,3 @@
+* text=auto
+# 配布元のファイルは改行も変えない
+vendor/** -text

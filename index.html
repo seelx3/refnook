@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' file:; style-src 'self' 'unsafe-inline' file:; img-src blob: data:; connect-src data:">
+<title>RefNook</title>
+<meta name="description" content="PureRefの.purファイルをブラウザで見て編集できる、非公式のツール">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="ボード"></canvas>
+
+<header id="bar">
+  <button data-cmd="create">新規</button>
+  <button data-cmd="open" title="Ctrl+O">開く</button>
+  <button data-cmd="save" title="Ctrl+S">保存</button>
+  <button data-cmd="saveAs" title="Ctrl+Shift+S">別名で保存</button>
+  <span class="rule"></span>
+  <button data-cmd="addImages" title="Ctrl+Vで貼り付け、またはドロップでも追加できます">画像を追加</button>
+  <button data-cmd="addNote" title="N">ノートを追加</button>
+  <span id="file"></span>
+  <span class="gap"></span>
+  <button data-cmd="undo" title="Ctrl+Z">元に戻す</button>
+  <button data-cmd="redo" title="Ctrl+Y">やり直す</button>
+  <button data-cmd="fit" title="F">全体を表示</button>
+  <output id="zoom">100%</output>
+  <button data-cmd="help" title="?">操作方法</button>
+</header>
+
+<div id="tools" hidden>
+  <span id="count"></span>
+  <button data-cmd="edit" title="Enter" id="edit">文字を編集</button>
+  <button data-cmd="crop" title="C" id="cropButton">切り抜き</button>
+  <button data-cmd="gray" title="G" id="gray" aria-pressed="false">グレー</button>
+  <label title="不透明度">不透明度 <input id="opacity" type="range" min="5" max="100" step="5"></label>
+  <span class="rule"></span>
+  <button data-cmd="flipX" title="H">左右反転</button>
+  <button data-cmd="flipY" title="V">上下反転</button>
+  <button data-cmd="front" title="]">最前面へ</button>
+  <button data-cmd="back" title="[">最背面へ</button>
+  <button data-cmd="align" id="alignButton" aria-expanded="false" aria-controls="align">整列</button>
+  <button data-cmd="group" title="Ctrl+G">グループ化</button>
+  <button data-cmd="ungroup" title="Ctrl+Shift+G" id="ungroup">グループ解除</button>
+  <span class="rule"></span>
+  <button data-cmd="duplicate" title="Ctrl+D">複製</button>
+  <button data-cmd="lock" title="L" id="lock">ロック</button>
+  <button data-cmd="remove" title="Delete">削除</button>
+  <div id="align" role="group" aria-label="整列" hidden>
+    <button data-cmd="alignLeft">左にそろえる</button>
+    <button data-cmd="alignCenter">左右中央</button>
+    <button data-cmd="alignRight">右</button>
+    <span class="rule"></span>
+    <button data-cmd="alignTop">上にそろえる</button>
+    <button data-cmd="alignMiddle">上下中央</button>
+    <button data-cmd="alignBottom">下</button>
+    <span class="rule"></span>
+    <button data-cmd="spreadX">横に等間隔</button>
+    <button data-cmd="spreadY">縦に等間隔</button>
+    <span class="rule"></span>
+    <button data-cmd="sameHeight">高さを同じに</button>
+    <button data-cmd="sameWidth">幅を同じに</button>
+    <button data-cmd="pack" title="重ならないように詰めて並べます">自動で並べる</button>
+  </div>
+</div>
+
+<div id="crop" role="toolbar" aria-label="切り抜き" hidden>
+  <span>枠の角や辺を動かして範囲を決めます</span>
+  <button id="cropAll">全体に戻す</button>
+  <button id="cropCancel" title="Esc">やめる</button>
+  <button id="cropDone" class="primary" title="Enter">完了</button>
+</div>
+
+<div id="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="ノートの文字" spellcheck="false" hidden></div>
+<div id="format" role="toolbar" aria-label="ノートの書式" hidden>
+  <button data-format="bold" title="太字(Ctrl+B)"><b>太字</b></button>
+  <button data-format="italic" title="斜体(Ctrl+I)"><i>斜体</i></button>
+  <button data-format="underline" title="下線(Ctrl+U)"><u>下線</u></button>
+  <button data-format="strikeThrough" title="取り消し線"><s>取消</s></button>
+  <label>大きさ <input id="size" type="number" min="4" max="500" step="1"></label>
+  <label>文字色 <input id="color" type="color"></label>
+  <span class="rule"></span>
+  <button data-format="justifyLeft">左</button>
+  <button data-format="justifyCenter">中央</button>
+  <button data-format="justifyRight">右</button>
+  <span class="rule"></span>
+  <label>背景 <input id="background" type="color"></label>
+  <button id="noBackground">背景を既定に</button>
+  <label title="空欄なら文字に合わせます">幅 <input id="width" type="number" min="20" step="10" placeholder="自動"></label>
+  <label><input id="compact" type="checkbox"> 余白を狭く</label>
+  <button id="done" class="primary" title="Esc">完了</button>
+</div>
+
+<main id="empty">
+  <p class="name">RefNook</p>
+  <h1>.purファイルを開く</h1>
+  <p>ここにドロップするか、下のボタンで選んでください。画像をドロップすると、新しいボードを作ります。</p>
+  <button data-cmd="open" class="primary">ファイルを選ぶ</button>
+  <p class="note">PureRef 2.xの.purファイルに対応。処理はこのブラウザの中だけで行い、ファイルは送信しません。<br>RefNookは非公式のツールです。PureRefの開発元であるIdyllic Pixel ABとは関係がなく、承認や支援も受けていません。</p>
+</main>
+
+<div id="message" role="status" hidden><p></p><button id="dismiss">閉じる</button></div>
+<div id="busy" hidden><p></p></div>
+
+<dialog id="help">
+  <h2>操作方法</h2>
+  <dl>
+    <dt>ホイール</dt><dd>拡大・縮小</dd>
+    <dt>中ボタンまたは右ボタンでドラッグ</dt><dd>表示を動かす(Space+ドラッグでも可)</dd>
+    <dt>画像の追加</dt><dd>ドロップ、Ctrl+Vで貼り付け、または「画像を追加」</dd>
+    <dt>N</dt><dd>ノートを追加(文章をCtrl+Vで貼り付けても作れます)</dd>
+    <dt>ノートをダブルクリック、またはEnter</dt><dd>文字を編集(Escで完了)</dd>
+    <dt>クリック</dt><dd>選択(Shiftを押しながらで追加・解除)</dd>
+    <dt>何もない所からドラッグ</dt><dd>囲んで選択</dd>
+    <dt>ダブルクリック</dt><dd>グループの中身を選ぶ</dd>
+    <dt>四隅をドラッグ</dt><dd>拡大・縮小(Shiftで縦横別々、Altで中心から)</dd>
+    <dt>上の丸をドラッグ</dt><dd>回転(Shiftで15度ずつ)</dd>
+    <dt>矢印キー</dt><dd>1ずつ移動(Shiftで10ずつ)</dd>
+    <dt>F</dt><dd>選択したものを表示(未選択なら全体)</dd>
+    <dt>C</dt><dd>画像を切り抜く(Enterで完了、Escでやめる)。元の画像は残るので、後から広げ直せます</dd>
+    <dt>G</dt><dd>グレースケールの切り替え</dd>
+    <dt>Ctrl+G / Ctrl+Shift+G</dt><dd>グループ化 / グループ解除</dd>
+    <dt>H / V</dt><dd>左右反転 / 上下反転</dd>
+    <dt>] / [</dt><dd>最前面へ / 最背面へ</dd>
+    <dt>L</dt><dd>ロック・解除</dd>
+    <dt>Ctrl+A / Ctrl+D / Delete</dt><dd>すべて選択 / 複製 / 削除</dd>
+    <dt>Ctrl+Z / Ctrl+Y</dt><dd>元に戻す / やり直す</dd>
+  </dl>
+  <p class="about">RefNookは非公式のツールです。PureRefの開発元であるIdyllic Pixel ABとは関係がなく、承認や支援も受けていません。<br>PureRefは同社の商標です。SQLiteファイルの読み書きに<a href="vendor/sql.js-LICENSE.txt" target="_blank" rel="noopener">sql.js(MITライセンス)</a>を使っています。</p>
+  <form method="dialog"><button class="primary">閉じる</button></form>
+</dialog>
+
+<dialog id="confirm">
+  <p></p>
+  <form method="dialog"><button value="cancel">やめる</button><button value="ok" class="primary" id="ok"></button></form>
+</dialog>
+
+<input type="file" id="picker" accept=".pur" hidden>
+<input type="file" id="images" accept="image/*" multiple hidden>
+<script src="vendor/sql-wasm-inline.js"></script>
+<script src="js/pur.js"></script>
+<script src="js/note.js"></script>
+<script src="js/picture.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
