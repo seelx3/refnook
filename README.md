@@ -1,38 +1,40 @@
 # RefNook
 
-[![公開状況](https://github.com/seelx3/refnook/actions/workflows/pages/pages-build-deployment/badge.svg)](https://seelx3.github.io/refnook/)
+English | [日本語](README.ja.md)
 
-PureRef 2.xの`.pur`ファイルを、ブラウザで見て、編集して、保存できるツールです。
+[![Deployment status](https://github.com/seelx3/refnook/actions/workflows/pages/pages-build-deployment/badge.svg)](https://seelx3.github.io/refnook/)
 
-**RefNookは非公式のツールです。PureRefの開発元であるIdyllic Pixel ABとは関係がなく、承認や支援も受けていません。** PureRefは同社の商標です。
+View, edit, and save PureRef 2.x `.pur` files in your browser.
 
-## できること
+**RefNook is an unofficial tool. It is not affiliated with, endorsed by, or sponsored by Idyllic Pixel AB, the developer of PureRef.** PureRef is a trademark of Idyllic Pixel AB.
 
-- `.pur`ファイルの表示、上書き保存、別名保存、新規作成
-- 画像の追加(ドロップ、貼り付け、ファイル選択)、切り抜き、グレースケール、不透明度
-- 移動、拡大縮小、回転、反転、重ね順、整列、グループ化、ロック
-- ノートの作成と編集
-- 英語と日本語の表示(既定は英語。画面右上の「EN / 日本語」で切り替え、選んだ言語はブラウザが記憶します)
+## Features
 
-ファイルの処理はすべてブラウザの中で行い、外部へは送信しません。
+- Open, save, save as, and create `.pur` files
+- Add images (drop, paste, or choose files), crop them, make them grayscale, and change their opacity
+- Move, resize, rotate, flip, reorder, align, group, and lock items
+- Create and edit notes
+- English and Japanese interface (English by default; switch with "EN / 日本語" at the top right, and your browser remembers the choice)
 
-## 使い方
+All files are processed inside your browser and are never uploaded.
 
-公開サイト https://seelx3.github.io/refnook/ をブラウザで開くと、そのまま使えます。このサイトはGitHub Pagesで公開していて、`main`ブランチの内容が自動で反映されます。
+## Usage
 
-手元で使う場合は、このリポジトリをダウンロードして`index.html`をブラウザで開きます。どちらの場合も、ビルドやインストールは不要です。操作方法は、画面右上の「操作方法」(英語表示では「Help」)で確認できます。
+Open https://seelx3.github.io/refnook/ in your browser and start using it. The site is hosted on GitHub Pages and is updated automatically from the `main` branch.
 
-上書き保存には、File System Access APIに対応したブラウザ(ChromeやEdgeなど)が必要です。それ以外ではダウンロードになります。
+To run it locally, download this repository and open `index.html` in your browser. Either way, there is nothing to build or install. For the controls, click "Help" at the top right.
 
-## 注意
+Overwriting a file in place requires a browser that supports the File System Access API, such as Chrome or Edge. In other browsers, saving downloads the file instead.
 
-- PureRef 1.xのファイルには対応していません。
-- PureRefのすべての機能を再現するものではありません。大切なファイルは、コピーを取ってから編集してください。
+## Notes
 
-## 使用しているソフトウェア
+- PureRef 1.x files are not supported.
+- RefNook does not reproduce every PureRef feature. Make a copy of important files before editing them.
 
-- [sql.js](https://github.com/sql-js/sql.js)(MITライセンス、[ライセンス文](vendor/sql.js-LICENSE.txt))
+## Third-party software
 
-## ライセンス
+- [sql.js](https://github.com/sql-js/sql.js) (MIT License, [license text](vendor/sql.js-LICENSE.txt))
 
-RefNookのコードは[MITライセンス](LICENSE)です。`vendor/`にあるsql.jsには、上記のsql.js自身のライセンスが適用されます。
+## License
+
+RefNook's code is released under the [MIT License](LICENSE). The copy of sql.js in `vendor/` is covered by its own license, linked above.
