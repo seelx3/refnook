@@ -1,5 +1,7 @@
 # RefNook
 
+[![公開状況](https://github.com/seelx3/refnook/actions/workflows/pages/pages-build-deployment/badge.svg)](https://seelx3.github.io/refnook/)
+
 PureRef 2.xの`.pur`ファイルを、ブラウザで見て、編集して、保存できるツールです。
 
 **RefNookは非公式のツールです。PureRefの開発元であるIdyllic Pixel ABとは関係がなく、承認や支援も受けていません。** PureRefは同社の商標です。
@@ -15,7 +17,9 @@ PureRef 2.xの`.pur`ファイルを、ブラウザで見て、編集して、保
 
 ## 使い方
 
-`index.html`をブラウザで開きます。ビルドやインストールは不要です。操作方法は、画面右上の「操作方法」で確認できます。
+公開サイト https://seelx3.github.io/refnook/ をブラウザで開くと、そのまま使えます。このサイトはGitHub Pagesで公開していて、`main`ブランチの内容が自動で反映されます。
+
+手元で使う場合は、このリポジトリをダウンロードして`index.html`をブラウザで開きます。どちらの場合も、ビルドやインストールは不要です。操作方法は、画面右上の「操作方法」で確認できます。
 
 上書き保存には、File System Access APIに対応したブラウザ(ChromeやEdgeなど)が必要です。それ以外ではダウンロードになります。
 
