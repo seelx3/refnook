@@ -627,6 +627,58 @@ async function runAll() {
       expect(!dirty(), '変更扱いになった');
     } finally { delete win.navigator.clipboard; }
   });
+  await test('長押し: 指とペンでメニューが出る。動かす、2本指、短いタップでは出ない', async (expect) => {
+    const [x, y] = at(-100, 0);
+    for (const pointerType of ['touch', 'pen']) {
+      const by = { pointerType };
+      await reset();
+      pointer('pointerdown', x, y, by); pointer('pointermove', x + 4, y + 3, by); // 指のぶれ
+      await wait(600);
+      expect(shown().includes('crop') && page.getElementById('count').textContent === '1個を選択', `${pointerType}: ${shown()}`);
+      pointer('pointerup', x + 4, y + 3, by);
+      expect(!menu.hidden && !dirty(), `${pointerType}: 離すと閉じるか、動いた`);
+      choose('gray');
+      expect((await save()).items[0].flags & 2, `${pointerType}: 操作できない`);
+
+      pointer('pointerdown', ...at(0, 60), by); await wait(600); pointer('pointerup', ...at(0, 60), by);
+      expect(shown().includes('selectAll') && !shown().includes('crop'), `${pointerType} ボード: ${shown()}`);
+      click(...at(0, 60), by);
+      expect(menu.hidden, `${pointerType}: 外を押しても閉じない`);
+      await wait(600);
+      expect(menu.hidden, `${pointerType}: タップで出た`);
+
+      pointer('pointerdown', x, y, by); pointer('pointermove', x + 30, y, by); await wait(600);
+      expect(menu.hidden, `${pointerType}: 移動中に出た`);
+      pointer('pointerup', x + 30, y, by);
+      expect(dirty(), `${pointerType}: 移動できない`);
+    }
+    await reset();
+    const one = { pointerType: 'touch' }, two = { pointerType: 'touch', pointerId: 2 };
+    pointer('pointerdown', x, y, one); pointer('pointerdown', x + 80, y, two); await wait(600);
+    expect(menu.hidden, '2本指で出た');
+    pointer('pointerup', x, y, one); pointer('pointerup', x + 80, y, two);
+    pointer('pointerdown', x, y, one); pointer('pointercancel', x, y, one); await wait(600);
+    expect(menu.hidden && !dirty(), '取り消しの後に出た');
+  });
+  await test('タッチ: ダブルタップでノートを編集。画面の文字は選択されない', async (expect) => {
+    await reset();
+    key('n'); typeIn('x'); key('Escape');
+    const note = noteOf(await save()), [x, y] = at(note.transform[6], note.transform[7]), by = { pointerType: 'touch' };
+    click(x, y, by);
+    expect(editor.hidden, '1回で編集になった');
+    await wait(500);
+    click(x, y, by);
+    expect(editor.hidden, '間の空いた2回で編集になった');
+    click(x, y, by);
+    expect(!editor.hidden, 'ダブルタップで編集にならない');
+    const select = (e) => win.getComputedStyle(e).userSelect;
+    expect(select(editor) === 'text' && select(page.getElementById('size')) === 'text', '編集欄で選択できない');
+    key('Escape');
+    for (const e of [page.querySelector('#bar button'), page.getElementById('file'), page.querySelector('#empty h1'), canvas]) expect(select(e) === 'none', `選択できる: ${e.outerHTML}`);
+    const touch = new win.Event('touchstart', { bubbles: true, cancelable: true });
+    canvas.dispatchEvent(touch);
+    expect(touch.defaultPrevented, 'touchstartを止めていない');
+  });
   await test('メニューのキーボード操作', async (expect) => {
     await reset();
     click(...at(-100, 0)); click(...at(100, 0), { shiftKey: true });

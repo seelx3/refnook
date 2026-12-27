@@ -2,6 +2,9 @@
 :root { color-scheme: dark; --board: #262626; --panel: #333; --line: #4a4a4a; --ink: #ededed; --dim: #b0b0b0; --accent: #4c9dff; }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
+/* 長押しで画面の文字が選択されないようにする(iPadのSafariには-webkit-が要る)。文字を扱う所だけ戻す */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#editor, input, #message p, dialog { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--board); color: var(--ink); font: 14px/1.6 system-ui, "Yu Gothic UI", "Hiragino Sans", sans-serif; }
 
@@ -61,7 +64,7 @@ button.primary:hover { background: #74b3ff; }
 body.dropping #canvas { box-shadow: inset 0 0 0 3px var(--accent); }
 
 /* 右クリックのメニュー。位置はapp.jsが決める */
-.menu { position: fixed; z-index: 2; min-width: 200px; max-height: calc(100% - 16px); overflow-y: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #0006; outline: none; user-select: none; }
+.menu { position: fixed; z-index: 2; min-width: 200px; max-height: calc(100% - 16px); overflow-y: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px #0006; outline: none; }
 .menu button { display: flex; align-items: center; width: 100%; padding: 4px 10px 4px 26px; text-align: left; }
 .menu button[aria-expanded=true] { background: #474747; }
 .menu button[aria-checked=true]::before { content: "✓"; width: 16px; margin-left: -16px; }

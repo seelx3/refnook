@@ -571,7 +571,38 @@
   const touches = new Map();
   let rightPress = null;       // 右ボタンを押した位置。動かさずに離したらメニューを出す(動かせば表示の移動)
 
+  // タッチとペンの長押しとダブルタップ。iPadのSafariは長押しでcontextmenuを出さないので、自分で数える。
+  // touchstartを止めるのは、長押しで近くの文字が選択されるのを防ぐため(止めるとdblclickも来なくなる)
+  const HOLD_TIME = 500, TAP_GAP = 400, TAP_DISTANCE = 30;
+  let hold = null;             // 押したまま動いていない間だけ { id, x, y, timer }
+  let lastTap = null;          // 直前のタップ { x, y, time }
+  let pressedBy = 'mouse';
+  const slop = (type) => (type === 'mouse' ? 3 : 8); // 指は止めていても少し動く
+  canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+
+  function endHold() {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+  }
+  function startHold(e) {
+    const second = Boolean(hold);
+    endHold();
+    pressedBy = e.pointerType || 'mouse';
+    if (pressedBy === 'mouse' || e.button !== 0 || second || touches.size) { lastTap = null; return; }
+    const { clientX: x, clientY: y } = e;
+    hold = { id: e.pointerId, x, y, timer: setTimeout(() => {
+      hold = lastTap = null;
+      if (busy || cropping) return;
+      cancelDrag();
+      menuFor(x, y);
+    }, HOLD_TIME) };
+  }
+  canvas.addEventListener('pointermove', (e) => {
+    if (hold && e.pointerId === hold.id && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) >= slop(e.pointerType)) { endHold(); lastTap = null; }
+  });
+
   canvas.addEventListener('pointerdown', (e) => {
+    startHold(e);
     rightPress = e.button === 2 ? [e.clientX, e.clientY] : null;
     if (!doc || busy) return;
     if (editing) finishEdit();
@@ -632,7 +663,7 @@
     }
     if (!drag) { updateCursor(x, y); return; }
     if (drag.kind === 'pinch' || drag.kind === 'none' || e.pointerId !== drag.pointer) return;
-    if (!drag.moved && Math.hypot(x - drag.start[0], y - drag.start[1]) < 3) return;
+    if (!drag.moved && Math.hypot(x - drag.start[0], y - drag.start[1]) < slop(e.pointerType)) return;
     drag.moved = true;
     drag.now = [x, y];
     const dx = x - drag.start[0], dy = y - drag.start[1];
@@ -709,22 +740,26 @@
     const still = e.button === 2 && rightPress && !(drag && drag.moved)
       && Math.hypot(e.clientX - rightPress[0], e.clientY - rightPress[1]) < 3;
     rightPress = null;
+    const tapped = hold && hold.id === e.pointerId;
+    if (tapped) endHold();
     endDrag(e);
     if (still) menuFor(e.clientX, e.clientY);
+    if (!tapped) return;
+    const tap = { x: e.clientX, y: e.clientY, time: performance.now() }, before = lastTap;
+    const double = before && tap.time - before.time < TAP_GAP && Math.hypot(tap.x - before.x, tap.y - before.y) < TAP_DISTANCE;
+    lastTap = double ? null : tap;
+    if (double) openAt(tap.x, tap.y);
   });
-  canvas.addEventListener('pointercancel', (e) => { touches.delete(e.pointerId); cancelDrag(); });
-  canvas.addEventListener('contextmenu', (e) => {
-    e.preventDefault();
-    // マウスはpointerupで扱う(OSによっては、押した時点でこのイベントが来る)。ここで受けるのは長押しだけ
-    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
-    if (touches.size > 1 || (drag && (drag.moved || drag.kind === 'pinch'))) return;
-    if (!cropping) cancelDrag();
-    menuFor(e.clientX, e.clientY);
-  });
+  canvas.addEventListener('pointercancel', (e) => { endHold(); lastTap = null; touches.delete(e.pointerId); cancelDrag(); });
+  // メニューは、右ボタンはpointerupで、長押しはstartHoldで出す(このイベントが来る時期はOSによって違う)
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  canvas.addEventListener('dblclick', (e) => {
-    if (!doc || cropping) return;
-    const found = hit(e.clientX, e.clientY);
+  canvas.addEventListener('dblclick', (e) => { if (pressedBy === 'mouse') openAt(e.clientX, e.clientY); });
+
+  /** ダブルクリックかダブルタップ。ノートは編集し、グループは中のものを選ぶ。 */
+  function openAt(x, y) {
+    if (!doc || busy || cropping) return;
+    const found = hit(x, y);
     if (!found) return;
     const target = resolve(found);
     if (target.item.type === 'note') { selection = new Set([target.item.id]); edit(); return; }
@@ -732,7 +767,7 @@
     entered.add(target.item.id);
     selection = new Set([resolve(found).item.id]);
     refresh();
-  });
+  }
 
   for (const target of [canvas, $('editor')]) target.addEventListener('wheel', (e) => {
     e.preventDefault();
