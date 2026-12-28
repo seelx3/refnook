@@ -14,6 +14,7 @@ View, edit, and save PureRef 2.x `.pur` files in your browser.
 - Add images (drop, paste, or choose files), crop them, make them grayscale, and change their opacity
 - Move, resize, rotate, flip, reorder, align, group, and lock items
 - Create and edit notes
+- Install it as an app and use it offline
 - English and Japanese interface (English by default; switch with "EN / 日本語" at the top right, and your browser remembers the choice)
 
 All files are processed inside your browser and are never uploaded.
@@ -22,9 +23,16 @@ All files are processed inside your browser and are never uploaded.
 
 Open https://seelx3.github.io/refnook/ in your browser and start using it. The site is hosted on GitHub Pages and is updated automatically from the `main` branch.
 
+To use it like a separate app, install it:
+
+- **Android (Chrome):** open the site, then choose "Add to Home screen" or "Install app" from the ⋮ menu.
+- **PC (Chrome or Edge):** open the site, then click the install icon in the address bar.
+
+After the first visit, RefNook also works offline. When a new version is published, it is downloaded in the background and used the next time you open RefNook. To open a `.pur` file in the installed app, start RefNook and choose the file from there.
+
 To run it locally, download this repository and open `index.html` in your browser. Either way, there is nothing to build or install. For the controls, click "Help" at the top right.
 
-Overwriting a file in place requires a browser that supports the File System Access API, such as Chrome or Edge. In other browsers, saving downloads the file instead.
+Overwriting a file in place requires a browser that supports the File System Access API, such as Chrome or Edge. In other browsers, saving downloads the file instead. On Android, the `.pur` extension may be missing after "Save as"; RefNook tells you when that happens, so rename the file.
 
 ## Notes
 

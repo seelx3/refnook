@@ -543,6 +543,24 @@ async function runAll() {
     await fetch('/out/_edited.pur', { method: 'POST', body: written });
   });
 
+  await test('保存: 拡張子が付かなかったら知らせる', async (expect) => {
+    await reset();
+    win.showSaveFilePicker = async () => fakeHandle('board', new Uint8Array(0));
+    key('s', { ctrlKey: true, shiftKey: true });
+    await idle();
+    expect(written && page.getElementById('message').textContent.includes('「.pur」が付いていない'), page.getElementById('message').textContent);
+  });
+
+  await test('オフライン: 使うファイルがすべて sw.js の一覧にある', async (expect) => {
+    const text = async (path) => (await fetch('../' + path)).text();
+    const files = [...(await text('sw.js')).match(/const FILES = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    const manifest = JSON.parse(await text('manifest.webmanifest'));
+    const parsed = new DOMParser().parseFromString(await text('index.html'), 'text/html');
+    const used = [...parsed.querySelectorAll('[src], [href]')].map((e) => e.getAttribute('src') || e.getAttribute('href'));
+    for (const path of ['index.html', ...used, ...manifest.icons.map((i) => i.src)]) expect(files.includes(path), `一覧にない: ${path}`);
+    for (const path of files) expect((await fetch('../' + path)).ok, `ファイルがない: ${path}`);
+  });
+
   const menu = page.getElementById('menu'), right = { button: 2 };
   const shown = () => [...menu.querySelectorAll('button')].filter((b) => b.offsetParent !== null).map((b) => b.dataset.cmd || b.id);
   const choose = (cmd) => menu.querySelector(`[data-cmd=${cmd}]`).click();

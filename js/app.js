@@ -949,7 +949,9 @@
       }
       doc = { ...doc, checksum: Pur.checksumOf(bytes), warnings: [] };
       savedItems = items;
-      say(handle ? t('Saved to “{0}”.', fileName) : t('Downloaded “{0}”.', fileName), 4000);
+      // Androidでは、保存先を選ぶ画面で拡張子が付かないことがある
+      if (handle && !/\.pur$/i.test(fileName)) say(t('Saved to “{0}”. The name does not end in “.pur”, so rename the file before opening it in PureRef.', fileName));
+      else say(handle ? t('Saved to “{0}”.', fileName) : t('Downloaded “{0}”.', fileName), 4000);
     });
   }
 
@@ -1695,4 +1697,19 @@
   }
 
   refresh();
+
+  // ---------------------------------------------------------------- オフライン対応(sw.js)
+  //
+  // http: では登録しない。手元のサーバーで開発や検証をするとき、控えの古いファイルが出るのを防ぐため。
+
+  if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data === 'updated' && $('message').hidden) say(t('RefNook has been updated. The new version will be used the next time you open it.'), 8000);
+    });
+    addEventListener('load', () => {
+      const { controller } = navigator.serviceWorker; // 初めて開いたときはない
+      if (controller) controller.postMessage('refresh');
+      navigator.serviceWorker.register('sw.js').catch((e) => console.warn('オフライン対応:', e));
+    });
+  }
 })();
