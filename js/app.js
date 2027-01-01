@@ -1067,9 +1067,42 @@
     finishEdit();
   }
 
-  /** メニューからの貼り付け。ブラウザが使用許可を求めることがある。コピーしたファイルは、この方法では読めない。 */
+  /**
+   * 貼り付けの命令で、Ctrl+Vと同じpasteイベントを起こして中身を受け取る。使えるのはSafariなど。
+   * iPadのSafariは、clipboard.read()ではPNGとSVGの画像しか渡さない(JPEGやHEICが抜ける)ため。
+   * クリックの処理中に呼ぶこと。使えないブラウザなら null、許可されなければ { denied: true }。
+   */
+  function pasteByCommand() {
+    let got = { denied: true };
+    const allow = (e) => e.preventDefault(); // 編集欄の外でも貼り付けられることをSafariに伝える
+    const take = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      got = { files: [...e.clipboardData.files], text: e.clipboardData.getData('text/plain') };
+    };
+    addEventListener('beforepaste', allow, true);
+    addEventListener('paste', take, true);
+    try {
+      if (!document.queryCommandSupported('paste') || !document.queryCommandEnabled('paste')) return null;
+      document.execCommand('paste'); // 「ペースト」の吹き出しが押されるまで、ここで待つ
+      return got;
+    } finally {
+      removeEventListener('beforepaste', allow, true);
+      removeEventListener('paste', take, true);
+    }
+  }
+
+  /** メニューからの貼り付け。ブラウザが使用許可を求めることがある。clipboard.read()では、コピーしたファイルは読めない。 */
   async function paste() {
-    const at = menuAt || pasteAt(), files = [];
+    const at = menuAt || pasteAt();
+    const got = pasteByCommand();
+    if (got) {
+      if (got.denied) say(t('The clipboard could not be read. Allow clipboard access for this page in the browser, or press Ctrl+V instead.'));
+      else if (!got.files.length && !got.text.trim()) say(t('There is no image or text to paste. If you copied image files, press Ctrl+V instead.'));
+      else await addPasted(got.files, got.text, at);
+      return;
+    }
+    const files = [];
     let text = '';
     if (!navigator.clipboard || !navigator.clipboard.read) { say(t('This browser cannot paste from the menu. Press Ctrl+V instead.')); return; }
     try {
