@@ -645,6 +645,34 @@ async function runAll() {
       expect(!dirty(), '変更扱いになった');
     } finally { delete win.navigator.clipboard; }
   });
+  await test('右クリックから貼り付け(Safari): 貼り付けの命令を使い、JPEGも入る', async (expect) => {
+    const message = () => page.getElementById('message').textContent;
+    const paste = async (x, y) => { click(...at(x, y), right); pointer('pointermove', 5, 200); choose('paste'); await wait(50); await idle(); };
+    let data = null; // null なら吹き出しを閉じた(許可しない)
+    // Safariのまね。beforepasteを止めたときだけ、編集欄の外で使える
+    page.queryCommandSupported = () => true;
+    page.queryCommandEnabled = () => !page.body.dispatchEvent(new win.Event('beforepaste', { bubbles: true, cancelable: true }));
+    page.execCommand = (name, ...rest) => name !== 'paste' ? win.Document.prototype.execCommand.call(page, name, ...rest) : Boolean(data) && (page.body.dispatchEvent(new win.ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })), true);
+    Object.defineProperty(win.navigator, 'clipboard', { configurable: true, value: { read: async () => { throw new Error('clipboard.read()を使った'); } } });
+    try {
+      await reset();
+      data = transfer([['image.jpg', await picture(40, 20, null, 'image/jpeg')]]);
+      await paste(0, 60);
+      let d = await save();
+      const added = d.items[4];
+      expect(d.items.length === 5 && near(T(d, added.id).slice(6, 8), [0, 60], 1e-3) && d.images.get(added.image).format === 'jpg', `画像: ${d.items.length} ${added && added.transform}`);
+      await reset();
+      data = transfer([], '貼った文章');
+      await paste(0, 60);
+      expect(same(lines(noteOf(await save())), ['貼った文章']), 'ノートにならない');
+      await reset();
+      data = transfer([]); await paste(0, 60);
+      expect(message().includes('貼り付けられる画像や文章がありません'), message());
+      data = null; await paste(0, 60);
+      expect(message().includes('クリップボードを読めませんでした'), message());
+      expect(!dirty(), '変更扱いになった');
+    } finally { for (const name of ['queryCommandSupported', 'queryCommandEnabled', 'execCommand']) delete page[name]; delete win.navigator.clipboard; }
+  });
   await test('長押し: 指とペンでメニューが出る。動かす、2本指、短いタップでは出ない', async (expect) => {
     const [x, y] = at(-100, 0);
     for (const pointerType of ['touch', 'pen']) {
